@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Bot — Binance Futures Testnet</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="app">
+        <!-- header -->
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">⚡</span>
+                <span class="logo-text">TradeBot</span>
+            </div>
+            <span class="badge">TESTNET</span>
+        </header>
+
+        <main class="main">
+            <!-- order form card -->
+            <section class="card order-card">
+                <h2 class="card-title">Place Order</h2>
+
+                <form id="orderForm" autocomplete="off">
+                    <!-- symbol -->
+                    <div class="field">
+                        <label for="symbol">Symbol</label>
+                        <input type="text" id="symbol" placeholder="e.g. BTCUSDT" required>
+                    </div>
+
+                    <!-- side toggle -->
+                    <div class="field">
+                        <label>Side</label>
+                        <div class="toggle-group">
+                            <button type="button" class="toggle-btn buy active" data-value="BUY">BUY</button>
+                            <button type="button" class="toggle-btn sell" data-value="SELL">SELL</button>
+                        </div>
+                        <input type="hidden" id="side" value="BUY">
+                    </div>
+
+                    <!-- type toggle -->
+                    <div class="field">
+                        <label>Order Type</label>
+                        <div class="toggle-group">
+                            <button type="button" class="toggle-btn type-btn active" data-value="MARKET">MARKET</button>
+                            <button type="button" class="toggle-btn type-btn" data-value="LIMIT">LIMIT</button>
+                        </div>
+                        <input type="hidden" id="orderType" value="MARKET">
+                    </div>
+
+                    <!-- quantity -->
+                    <div class="field">
+                        <label for="quantity">Quantity</label>
+                        <input type="number" id="quantity" step="any" min="0" placeholder="0.01" required>
+                    </div>
+
+                    <!-- price (shown only for LIMIT) -->
+                    <div class="field" id="priceField" style="display:none;">
+                        <label for="price">Price</label>
+                        <input type="number" id="price" step="any" min="0" placeholder="50000">
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="submitBtn">
+                        <span class="btn-text">Place Order</span>
+                        <span class="btn-loader" style="display:none;"></span>
+                    </button>
+                </form>
+            </section>
+
+            <!-- result card (hidden by default) -->
+            <section class="card result-card" id="resultCard" style="display:none;">
+                <div id="resultContent"></div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            Binance Futures Testnet &middot; Use at your own risk
+        </footer>
+    </div>
+
+    <script>
+        // side toggle
+        document.querySelectorAll('.toggle-btn.buy, .toggle-btn.sell').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelector('.toggle-btn.buy').classList.remove('active');
+                document.querySelector('.toggle-btn.sell').classList.remove('active');
+                btn.classList.add('active');
+                document.getElementById('side').value = btn.dataset.value;
+            });
+        });
+
+        // type toggle
+        document.querySelectorAll('.type-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById('orderType').value = btn.dataset.value;
+                document.getElementById('priceField').style.display =
+                    btn.dataset.value === 'LIMIT' ? 'block' : 'none';
+            });
+        });
+
+        // form submit
+        document.getElementById('orderForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('submitBtn');
+            const btnText = btn.querySelector('.btn-text');
+            const btnLoader = btn.querySelector('.btn-loader');
+
+            btn.disabled = true;
+            btnText.textContent = 'Placing...';
+            btnLoader.style.display = 'inline-block';
+
+            const payload = {
+                symbol: document.getElementById('symbol').value.trim(),
+                side: document.getElementById('side').value,
+                order_type: document.getElementById('orderType').value,
+                quantity: document.getElementById('quantity').value,
+                price: document.getElementById('price').value || null,
+            };
+
+            try {
+                const res = await fetch('/api/order', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+                const data = await res.json();
+                showResult(data);
+            } catch (err) {
+                showResult({ success: false, error: 'Network error — could not reach server.' });
+            } finally {
+                btn.disabled = false;
+                btnText.textContent = 'Place Order';
+                btnLoader.style.display = 'none';
+            }
+        });
+
+        function showResult(data) {
+            const card = document.getElementById('resultCard');
+            const content = document.getElementById('resultContent');
+            card.style.display = 'block';
+
+            if (data.success) {
+                const o = data.order;
+                content.innerHTML = `
+                    <div class="result-header success">✅ Order Placed</div>
+                    <div class="result-grid">
+                        <div class="result-item"><span class="label">Symbol</span><span class="value">${o.symbol}</span></div>
+                        <div class="result-item"><span class="label">Side</span><span class="value side-${o.side.toLowerCase()}">${o.side}</span></div>
+                        <div class="result-item"><span class="label">Type</span><span class="value">${o.type}</span></div>
+                        <div class="result-item"><span class="label">Order ID</span><span class="value mono">${o.orderId}</span></div>
+                        <div class="result-item"><span class="label">Status</span><span class="value status">${o.status}</span></div>
+                        <div class="result-item"><span class="label">Executed Qty</span><span class="value">${o.executedQty}</span></div>
+                    </div>`;
+            } else {
+                content.innerHTML = `
+                    <div class="result-header error">❌ Order Failed</div>
+                    <p class="error-msg">${data.error}</p>`;
+            }
+
+            card.scrollIntoView({ behavior: 'smooth' });
+        }
+    </script>
+</body>
+</html>
